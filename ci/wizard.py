@@ -41,9 +41,20 @@ else:
     print(sh("logcat -d | grep -Ei 'ManagedProvisioning|provisioning failed|LP1.*failed' | tail -30"))
     raise RuntimeError('System provisioning incomplete')
 profile=next(int(x) for x in re.findall(r'UserInfo\{(\d+):',sh('pm list users')) if int(x)>0)
-sh('am start -W --user %d -n %s/.MainActivity'%(profile,app))
-time.sleep(4)
-snap('work')
-assert app in sh('settings --user %d get secure always_on_vpn_app'%profile)
-assert '1'==sh('settings --user %d get secure always_on_vpn_lockdown'%profile)
-print('PASS wizard created work profile and enabled VPN lockdown')
+if int(sh('getprop ro.build.version.sdk'))>=36:
+    # A provisioned Android 16 profile denies shell commands targeting the work user.
+    # Observe the system VPN manager from the parent without changing debug policy.
+    time.sleep(6)
+    assert 'User %d: admin=%s/.Admin,ProfileOwner'%(profile,app) in owners
+    dump=sh('dumpsys vpn_management')
+    print('VPN manager',dump[:2600])
+    services=sh('dumpsys activity services '+app)
+    assert 'u%d '%profile in services and 'OfflineVpn' in services,services[:1400]
+    print('PASS Android wizard created profile and started work VPN service')
+else:
+    sh('am start -W --user %d -n %s/.MainActivity'%(profile,app))
+    time.sleep(4)
+    snap('work')
+    assert app in sh('settings --user %d get secure always_on_vpn_app'%profile)
+    assert '1'==sh('settings --user %d get secure always_on_vpn_lockdown'%profile)
+    print('PASS wizard created work profile and enabled VPN lockdown')
