@@ -2,9 +2,11 @@
 set -euo pipefail
 cd engine
 export CGO_ENABLED=1 GOOS=android
-export ANDROID_NDK_HOME="${ANDROID_HOME}/ndk/28.2.13676358"
+export ANDROID_NDK_HOME="$(find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+test -d "$ANDROID_NDK_HOME"
+echo "NDK: $ANDROID_NDK_HOME"
 tools="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
-if [ ! -d "$tools" ]; then sdkmanager 'ndk;28.2.13676358' >/dev/null; fi
+test -d "$tools"
 for abi in x86_64 arm64-v8a; do
     if [[ $abi = x86_64 ]]; then export GOARCH=amd64; triple=x86_64; else export GOARCH=arm64; triple=aarch64; fi
     export CC="$tools/${triple}31-clang"

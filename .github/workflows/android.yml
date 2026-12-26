@@ -22,13 +22,18 @@ jobs:
         with:
           go-version: '1.25.x'
           cache: false
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         id: native
         with:
           path: src/main/jniLibs
           key: android-v2-${{ hashFiles('engine/**','ci/native.sh') }}
       - if: steps.native.outputs.cache-hit != 'true'
         run: bash ci/native.sh
+      - if: steps.native.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: src/main/jniLibs
+          key: ${{ steps.native.outputs.cache-primary-key }}
       - run: gradle --no-daemon assembleDebug
       - uses: actions/upload-artifact@v4
         with:

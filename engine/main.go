@@ -12,6 +12,7 @@ import (
     "unsafe"
 
     "github.com/metacubex/mihomo/config"
+    "github.com/metacubex/mihomo/common/convert"
     M "github.com/metacubex/mihomo/constant"
     "github.com/metacubex/mihomo/hub/executor"
     tun "github.com/metacubex/mihomo/listener/sing_tun"
@@ -80,7 +81,7 @@ func allowed(n Node) bool {
     }
     for key:=range n {
         switch strings.ToLower(key) {
-        case "dialer-proxy","interface-name","routing-mark","private-key","certificate","ca","ca-str","ip-version","provider-name":
+        case "dialer-proxy","interface-name","routing-mark","private-key","certificate","ca","ca-str","provider-name":
             return false
         }
     }
@@ -92,7 +93,9 @@ func allowed(n Node) bool {
 func run(op,fd int,b []byte) string {
     if op==1 {
         var doc struct{ Proxies []Node `yaml:"proxies"` }
-        if yaml.Unmarshal(b,&doc)!=nil{return "yaml"}
+        if yaml.Unmarshal(b,&doc)!=nil || len(doc.Proxies)==0 {
+            doc.Proxies,_=convert.ConvertsV2Ray(b)
+        }
         list:=[]Node{}
         for _,n:=range doc.Proxies {
             if allowed(n) {list=append(list,n)}
