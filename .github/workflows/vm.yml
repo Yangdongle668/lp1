@@ -1,0 +1,45 @@
+name: LP1 VM isolated build
+on:
+  push:
+    branches: [lp1-vm]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  vm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - run: gradle -p vm --no-daemon assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LP1-VM-Host
+          path: vm/build/outputs/apk/host/debug/*.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LP1-VM-Guest
+          path: vm/build/outputs/apk/guest/debug/*.apk
+      - name: QEMU offline hardware check
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 genisoimage
+          cd vm && bash ci/check.sh
+      - name: Enable emulator
+        if: always()
+        run: sudo chmod 666 /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        if: always()
+        with:
+          api-level: 36
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: cd vm && python3 -u ci/verify.py
