@@ -76,6 +76,9 @@ try:
             break
     ui('接收')
     ui('SHA-256',False)
+    # Set only the test profile's installer app-op on the disposable emulator.
+    # The local profile restriction and package installer dialogs still apply.
+    print(sh('cmd appops set --user',profile,app,'REQUEST_INSTALL_PACKAGES allow'))
     ui('安装到工作资料')
     ui('安装')
     for i in range(9):
@@ -92,11 +95,12 @@ try:
                 a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds')))
                 sh('input','tap',(a+c)//2,(b+d)//2)
                 break
-            if pkg=='com.android.settings' and text=='allow from this source':
+            if pkg=='com.android.settings' and n.get('class')=='android.widget.Switch':
+                if n.get('checked')=='true':
+                    sh('input keyevent BACK')
+                    break
                 a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds')))
                 sh('input','tap',(a+c)//2,(b+d)//2)
-                time.sleep(1)
-                sh('input keyevent BACK')
                 break
             if pkg==app and text=='安装到工作资料' and i>0:
                 ui('安装到工作资料')

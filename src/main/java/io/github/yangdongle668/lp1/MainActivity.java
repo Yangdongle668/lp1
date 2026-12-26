@@ -305,6 +305,10 @@ public class MainActivity extends Activity {
             prefs.edit().remove("result").apply();
             getSystemService(DevicePolicyManager.class).clearUserRestriction(
                 Admin.name(this),UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES);
+            Context profileContext=getApplicationContext();
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                if(Admin.work(profileContext)) Admin.closeInstallWindow(profileContext);
+            },120000);
             session.commit(callback.getIntentSender());
         } catch(Exception e) {
             Admin.closeInstallWindow(this);
