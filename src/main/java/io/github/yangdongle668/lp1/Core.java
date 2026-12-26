@@ -83,6 +83,20 @@ final class Core {
     }
     static JSONArray parse(byte[] data) throws Exception {
         if(data.length>MAX) throw new IOException("最多 4 MB");
+        String line=new String(data,StandardCharsets.UTF_8).trim();
+        if(line.matches("(?i)(https?|socks5)://[^\\s]+")) {
+            try {
+                URI uri=URI.create(line);
+                if(uri.getUserInfo()==null && uri.getHost()!=null && uri.getPort()>0 && uri.getPort()<=65535) {
+                    boolean tls="https".equalsIgnoreCase(uri.getScheme());
+                    String type="socks5".equalsIgnoreCase(uri.getScheme())?"socks5":"http";
+                    String name=uri.getFragment()==null?uri.getHost()+":"+uri.getPort():uri.getFragment();
+                    JSONObject proxy=new JSONObject().put("type",type).put("server",uri.getHost())
+                        .put("port",uri.getPort()).put("name",name).put("tls",tls);
+                    return new JSONArray().put(proxy);
+                }
+            } catch(IllegalArgumentException ignored) {}
+        }
         String res=invoke(1,0,data);
         if(!res.startsWith("[") || res.equals("[]")) throw new IOException("未找到支持的节点，请检查 proxies 列表");
         return new JSONArray(res);

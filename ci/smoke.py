@@ -107,7 +107,7 @@ try:
         for n in nodes:
             pkg=n.get('package')
             text=n.get('text','').lower()
-            if pkg=='com.android.packageinstaller' and text in ('install','update','settings','continue'):
+            if pkg in ('com.android.packageinstaller','com.google.android.packageinstaller') and text in ('install','update','settings','continue'):
                 a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds')))
                 sh('input','tap',(a+c)//2,(b+d)//2)
                 break
@@ -139,7 +139,14 @@ try:
     start(profile,app,'MainActivity')
     ui('节点与订阅')
     ui('粘贴节点或 YAML')
+    time.sleep(1)
+    sh('uiautomator dump /sdcard/tree.xml')
+    editor=next(n for n in ET.fromstring(sh('cat /sdcard/tree.xml')).iter('node') if n.get('class')=='android.widget.EditText')
+    a,b,c,d=map(int,re.findall(r'\d+',editor.get('bounds')))
+    sh('input','tap',(a+c)//2,(b+d)//2)
     sh('input text http://10.0.2.2:18082')
+    sh('uiautomator dump /sdcard/tree.xml')
+    print('Fixture input',[n.get('text') for n in ET.fromstring(sh('cat /sdcard/tree.xml')).iter('node') if n.get('class')=='android.widget.EditText'])
     ui('读取')
     ui('10.0.2.2:18082  ·  http')
     time.sleep(4)
