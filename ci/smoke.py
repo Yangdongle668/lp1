@@ -13,6 +13,15 @@ probe='test.lp1.probe'
 server=http.server.HTTPServer(('127.0.0.1',18081),http.server.SimpleHTTPRequestHandler)
 threading.Thread(target=server.serve_forever,daemon=True).start()
 
+import socketserver
+class DatagramEcho(socketserver.BaseRequestHandler):
+    def handle(self):
+        data, sock=self.request
+        if data==bytes([45,12,33]):
+            sock.sendto(data,self.client_address)
+udp=socketserver.UDPServer(('127.0.0.1',18083),DatagramEcho)
+threading.Thread(target=udp.serve_forever,daemon=True).start()
+
 # A local HTTP CONNECT fixture that never relays to the Internet.
 class Fixture(http.server.BaseHTTPRequestHandler):
     hits=0
@@ -38,6 +47,12 @@ def ui(label, click=True):
         nodes=list(ET.fromstring(raw).iter('node'))
         for n in nodes:
             t=n.get('text','')
+            if not click and label.startswith('LP1_') and label in t:
+                if label=='LP1_TCP_CONNECTED':
+                    assert 'UDP_DIRECT' in t and 'SYSTEM_DEFAULT' in t,t
+                else:
+                    assert 'UDP_BLOCKED' in t and 'America/Los_Angeles / en-US / 34.0522,-118.2437' in t,t
+                print("Transport and environment",t)
             if t==label or (label in t and (not click or label==probe)):
                 if click:
                     a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds')))
@@ -130,6 +145,9 @@ try:
         start(profile,app,'MainActivity')
     assert 'Success' in sh('pm uninstall --user 0',probe)
     assert probe not in sh('pm list packages --user 0',probe)
+    ui('运行环境与自动启动')
+    ui('美西测试环境')
+    ui('完成')
     ui('离线启动')
     ui('LP1_TCP_BLOCKED',False)
     print(sh('pm install-existing --user 0',probe))

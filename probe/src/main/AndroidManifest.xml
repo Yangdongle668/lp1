@@ -1,6 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET"/>
     <application android:label="LP1 Probe">
+        <meta-data android:name="lp1.environment.v1" android:value="true"/>
         <activity android:name=".Probe" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>

@@ -94,7 +94,7 @@ public class MainActivity extends Activity {
         setContentView(page);
         label("LP1   /   01", 16, 0xff00796b);
         label("单应用空间", 30, 0xff152939);
-        label(work?"工作区 · Mihomo Global":"个人区 · LP1 0.9", 15, Color.DKGRAY);
+        label(work?"工作区 · Mihomo Global 0.10":"个人区 · LP1 0.10", 15, Color.DKGRAY);
         status = label("", 17, 0xff134b51);
         status.setPadding(dp(16),dp(20),dp(16),dp(20));
         status.setBackgroundColor(0xffe5f4f1);
@@ -476,7 +476,44 @@ public class MainActivity extends Activity {
         auto.setText("打开工作区 LP1 时，节点验证通过后自动启动");
         auto.setChecked(Core.settings(this).getBoolean("auto",false));
         auto.setOnCheckedChangeListener((b,v)->Core.settings(this).edit().putBoolean("auto",v).apply());
-        new AlertDialog.Builder(this).setTitle("运行环境").setView(auto)
+        LinearLayout controls=new LinearLayout(this);
+        controls.setOrientation(LinearLayout.VERTICAL);
+        controls.addView(auto);
+        TextView support=new TextView(this);
+        support.setPadding(dp(20),dp(8),dp(20),dp(8));
+        controls.addView(support);
+        try {
+            ApplicationInfo info=getPackageManager().getApplicationInfo(target,PackageManager.GET_META_DATA);
+            if(info.metaData!=null && info.metaData.getBoolean("lp1.environment.v1")) {
+                DevicePolicyManager policy=getSystemService(DevicePolicyManager.class);
+                Bundle current=policy.getApplicationRestrictions(Admin.name(this),target);
+                CheckBox westMode=new CheckBox(this);
+                westMode.setText("美西测试环境");
+                westMode.setChecked(current!=null && current.containsKey("lp1.zone"));
+                support.setText("应用已声明支持。冷启动后读取美西时区、美国英语和洛杉矶测试坐标。系统 GPS 保持原样。");
+                controls.addView(westMode);
+                westMode.setOnCheckedChangeListener((b,on)->{
+                    try {
+                        Bundle conf=policy.getApplicationRestrictions(Admin.name(this),target);
+                        Bundle next=conf==null?new Bundle():new Bundle(conf);
+                        String[] keys={"lp1.zone","lp1.locale","lp1.latitude","lp1.longitude"};
+                        String[] values={"America/Los_Angeles","en-US","34.0522","-118.2437"};
+                        for(int j=0;j<keys.length;j++) {
+                            if(on) next.putString(keys[j],values[j]);
+                            else next.remove(keys[j]);
+                        }
+                        policy.setApplicationRestrictions(Admin.name(this),target,next);
+                        support.setText("配置已写入工作资料。请完全关闭目标应用再打开。");
+                    } catch(RuntimeException error) {
+                        b.setOnCheckedChangeListener(null);
+                        westMode.setChecked(!on);
+                        b.setEnabled(false);
+                        support.setText("写入失败，请检查工作资料管理权限。");
+                    }
+                });
+            } else support.setText("此应用未声明支持 LP1 环境配置，使用系统时区与定位。");
+        } catch(Exception e) { support.setText("安装支持的目标应用后可设置测试环境。"); }
+        new AlertDialog.Builder(this).setTitle("运行环境").setView(controls)
             .setMessage("设备  "+android.os.Build.MANUFACTURER+" "+android.os.Build.MODEL+
                 "\n系统  Android "+android.os.Build.VERSION.RELEASE+"\n系统时区  "+zone+
                 "\n美西时间（参考）  "+west+"\n工作区语言  "+Locale.getDefault().toLanguageTag()+
