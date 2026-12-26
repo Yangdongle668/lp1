@@ -78,8 +78,36 @@ try:
     ui('SHA-256',False)
     ui('安装到工作资料')
     ui('安装')
-    time.sleep(5)
+    for i in range(9):
+        time.sleep(2)
+        if probe in sh('pm list packages --user',profile,probe):
+            break
+        sh('uiautomator dump /sdcard/tree.xml')
+        nodes=list(ET.fromstring(sh('cat /sdcard/tree.xml')).iter('node'))
+        print('Installer UI',[(n.get('package'),n.get('text')) for n in nodes if n.get('text')])
+        for n in nodes:
+            pkg=n.get('package')
+            text=n.get('text','').lower()
+            if pkg=='com.android.packageinstaller' and text in ('install','update','settings','continue'):
+                a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds')))
+                sh('input','tap',(a+c)//2,(b+d)//2)
+                break
+            if pkg=='com.android.settings' and text=='allow from this source':
+                a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds')))
+                sh('input','tap',(a+c)//2,(b+d)//2)
+                time.sleep(1)
+                sh('input keyevent BACK')
+                break
+            if pkg==app and text=='安装到工作资料' and i>0:
+                ui('安装到工作资料')
+                ui('安装')
+                break
     assert probe in sh('pm list packages --user',profile,probe)
+    print("PASS installed in work profile")
+    time.sleep(2)
+    sh('uiautomator dump /sdcard/tree.xml')
+    if '离线启动' not in sh('cat /sdcard/tree.xml'):
+        start(profile,app,'MainActivity')
     assert 'Success' in sh('pm uninstall --user 0',probe)
     assert probe not in sh('pm list packages --user 0',probe)
     ui('离线启动')
