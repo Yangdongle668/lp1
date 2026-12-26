@@ -349,7 +349,10 @@ public class MainActivity extends Activity {
             .setNegativeButton("取消",null).setPositiveButton("进入系统设置",(a,b)->{
                 try {
                     prefs.edit().putString("setup","已发起").apply();
-                    startActivityForResult(new Intent(mode).putExtra(DevicePolicyManager.EXTRA_PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME,Admin.name(this)),72);
+                    Intent setup=new Intent(mode).putExtra(DevicePolicyManager.EXTRA_PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME,Admin.name(this));
+                    // Allow the platform to provision locally if the role holder updater is unavailable.
+                    setup.putExtra("android.app.extra.PROVISIONING_ALLOW_OFFLINE",true);
+                    startActivityForResult(setup,72);
                 } catch(RuntimeException e) { status.setText("无法打开系统工作资料设置 · "+e.getMessage()); }
             }).show();
     }
