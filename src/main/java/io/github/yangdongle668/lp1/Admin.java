@@ -49,8 +49,7 @@ public final class Admin extends DeviceAdminReceiver {
     @Override public void onProfileProvisioningComplete(Context c, Intent intent) {
         if(!work(c)) return;
         DevicePolicyManager m=c.getSystemService(DevicePolicyManager.class);
-        m.setProfileName(name(c),"LP1");
-        m.setProfileEnabled(name(c));
+        try { m.setProfileName(name(c),"LP1"); } catch(RuntimeException ignored) {}
         try { configure(c); }
         catch(Exception e) { Toast.makeText(c,"请打开工作区 LP1 完成离线设置",Toast.LENGTH_LONG).show(); }
     }

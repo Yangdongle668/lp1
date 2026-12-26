@@ -97,7 +97,7 @@ try:
     ui('SHA-256',False)
     for user in (0,profile):
         print(sh('cmd package query-activities --user',user,'--brief -a',app+'.COPY -c android.intent.category.DEFAULT'))
-    ui('2   传送到工作区')
+    ui('传送到工作区')
     time.sleep(2)
     sh('uiautomator dump /sdcard/tree.xml')
     for n in ET.fromstring(sh('cat /sdcard/tree.xml')).iter('node'):

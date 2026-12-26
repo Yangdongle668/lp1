@@ -56,8 +56,13 @@ jobs:
         include:
           - api: 35
             image: default
+            suite: smoke
           - api: 36
             image: google_apis
+            suite: smoke
+          - api: 36
+            image: google_apis
+            suite: wizard
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -76,4 +81,10 @@ jobs:
           arch: x86_64
           target: ${{ matrix.image }}
           disable-animations: true
-          script: python3 -u ci/smoke.py
+          script: python3 -u ci/${{ matrix.suite }}.py
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Screens-${{ matrix.api }}-${{ matrix.suite }}
+          path: screens/*.png
+          if-no-files-found: ignore

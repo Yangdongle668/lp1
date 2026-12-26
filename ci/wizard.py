@@ -1,0 +1,44 @@
+"""Test LP1's actual system setup wizard on a disposable emulator."""
+import subprocess,glob,time,os,re,xml.etree.ElementTree as ET
+def adb(*args):
+    return subprocess.check_output(['adb',*args],text=True).strip()
+def sh(cmd):
+    return adb('shell',cmd)
+assert sh('getprop ro.kernel.qemu')=='1'
+app='io.github.yangdongle668.lp1'
+os.makedirs('screens',exist_ok=True)
+def snap(name):
+    with open('screens/'+name+'.png','wb') as f:
+        subprocess.run(['adb','exec-out','screencap','-p'],stdout=f,check=True)
+print(adb('install','--user','0',glob.glob('build/outputs/apk/debug/*.apk')[0]))
+time.sleep(7)
+print(sh('am start -W --user 0 -n '+app+'/.MainActivity'))
+time.sleep(2)
+snap('personal')
+for i in range(27):
+    time.sleep(2)
+    sh('uiautomator dump /sdcard/w.xml')
+    nodes=list(ET.fromstring(sh('cat /sdcard/w.xml')).iter('node'))
+    print([x.get('text') for x in nodes if x.get('text')][:10])
+    owners=sh('dpm list-owners')
+    if app in owners and any(n.get('text') in ('传送到工作区','节点与订阅') for n in nodes):
+        print(owners)
+        break
+    for n in nodes:
+        if n.get('package') not in (app,'com.android.managedprovisioning','com.google.android.managedprovisioning','android','com.google.android.setupwizard','com.android.settings'):continue
+        if n.get('text','').lower() in ('创建工作资料','进入系统设置','accept & continue','accept and continue','agree','continue','accept','next','done','finish','set up','got it','agree & continue','agree and continue'):
+            a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds')))
+            sh('input tap %d %d'%((a+c)//2,(b+d)//2))
+            break
+    if i==6: snap('wizard')
+else:
+    snap('failed')
+    print(sh("logcat -d | grep -Ei 'ManagedProvisioning|provisioning failed|LP1.*failed' | tail -30"))
+    raise RuntimeError('System provisioning incomplete')
+profile=next(int(x) for x in re.findall(r'UserInfo\{(\d+):',sh('pm list users')) if int(x)>0)
+sh('am start -W --user %d -n %s/.MainActivity'%(profile,app))
+time.sleep(4)
+snap('work')
+assert app in sh('settings --user %d get secure always_on_vpn_app'%profile)
+assert '1'==sh('settings --user %d get secure always_on_vpn_lockdown'%profile)
+print('PASS wizard created work profile and enabled VPN lockdown')

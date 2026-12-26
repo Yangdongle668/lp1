@@ -32,7 +32,7 @@ public class MainActivity extends Activity {
             if(net==null || isFinishing()) return;
             net.setText(OfflineVpn.state);
             boolean online=OfflineVpn.ready && android.os.SystemClock.elapsedRealtime()-OfflineVpn.checked<60000;
-            net.setTextColor(online?0xff006855:0xff955400);
+            net.setTextColor(online?0xff64e8bc:0xffffc37b);
             boolean enabled=Core.settings(MainActivity.this).getBoolean("enabled",false);
             if(launch!=null) launch.setText(enabled?(autoPending?"等待测速 · 点此取消":"连接并启动"):"离线启动");
             if(autoPending) {
@@ -70,12 +70,41 @@ public class MainActivity extends Activity {
         return v;
     }
 
+    private android.graphics.drawable.GradientDrawable tile(int color,int radius) {
+        android.graphics.drawable.GradientDrawable shape=new android.graphics.drawable.GradientDrawable();
+        shape.setColor(color);
+        shape.setCornerRadius(dp(radius));
+        return shape;
+    }
+    private void section(String title) {
+        TextView t=label(title,13,0xff9caec9);
+        t.setPadding(dp(3),dp(18),0,dp(4));
+        t.setLetterSpacing(0.06f);
+    }
+    private Button primary(String title, View.OnClickListener listener) {
+        Button b=button(title,listener);
+        b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33ffffff),tile(0xff64e8bc,16),null));
+        b.setTextColor(0xff082620);
+        b.setGravity(Gravity.CENTER);
+        b.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        b.setMinHeight(dp(56));
+        return b;
+    }
     private Button button(String title, View.OnClickListener action) {
         Button b = new Button(this);
         b.setText(title);
         b.setOnClickListener(action);
         b.setAllCaps(false);
-        layout.addView(b);
+        b.setStateListAnimator(null);
+        b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x3342e0b0),tile(0xff1a263b,14),null));
+        b.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
+        b.setTextColor(0xffeef4fe);
+        b.setTextSize(15);
+        b.setPadding(dp(16),dp(11),dp(16),dp(11));
+        b.setMinHeight(dp(48));
+        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);
+        params.topMargin=dp(7);
+        layout.addView(b,params);
         return b;
     }
 
@@ -89,48 +118,63 @@ public class MainActivity extends Activity {
         ScrollView page = new ScrollView(this);
         layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setPadding(dp(24),dp(48),dp(24),dp(40));
+        page.setOnApplyWindowInsetsListener((v,insets)->{
+            android.graphics.Insets safe=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
+            v.setPadding(safe.left,safe.top,safe.right,safe.bottom);
+            return insets;
+        });
+        layout.setPadding(dp(20),dp(16),dp(20),dp(26));
         page.addView(layout);
         setContentView(page);
-        label("LP1   /   01", 16, 0xff00796b);
-        label("单应用空间", 30, 0xff152939);
-        label(work?"工作区 · Mihomo Global 0.10":"个人区 · LP1 0.10", 15, Color.DKGRAY);
-        status = label("", 17, 0xff134b51);
-        status.setPadding(dp(16),dp(20),dp(16),dp(20));
-        status.setBackgroundColor(0xffe5f4f1);
-        label("导入成功后会替换上一个副本。只保存安装文件，不复制账号与应用数据。", 15, Color.DKGRAY);
+        TextView brand=label(work?"LP1     /     工作区":"LP1     /     个人区",14,0xff64e8bc);
+        brand.setCompoundDrawablesWithIntrinsicBounds(R.drawable.lp1,0,0,0);
+        brand.setCompoundDrawablePadding(dp(12));
+        brand.setGravity(Gravity.CENTER_VERTICAL);
+        brand.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        TextView heading=label(work?"我的工作空间":"设置独立空间",27,0xfff2f6ff);
+        heading.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         if(work) {
-            net=label(OfflineVpn.state,15,0xff006855);
-            button("节点与订阅",v->networkMenu());
-        }
-        local = button("从文件导入 APK", v -> startActivityForResult(
-            new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE), 1));
-        installed = button("从已安装应用复制", v -> choose());
-        check = button("校验已保存的副本", v -> task(() -> inspect(true)));
-        if(work) {
-            installed.setVisibility(View.GONE);
-
-            button("检查并启用离线锁定",v -> {
-                try { Admin.configure(this); status.setText("系统已确认 VPN 锁定，未配置例外"); }
-                catch(Exception e) { status.setText("设置失败 · "+e.getMessage()); }
-            });
-            action=button("安装到工作资料",v -> confirmInstall());
-            launch=button("离线启动",v -> {
+            net=label(OfflineVpn.state,15,0xff64e8bc);
+            net.setBackground(tile(0xff132f34,16));
+            net.setPadding(dp(16),dp(16),dp(16),dp(16));
+            launch=primary("离线启动",v -> {
                 if(Core.settings(this).getBoolean("enabled",false)) {
                     if(autoPending) autoPending=false;
                     else connectAndLaunch();
                 } else launchTarget();
             });
+            section("网络与环境");
+            button("节点与订阅",v->networkMenu());
+            button("检查并启用离线锁定",v -> {
+                try { Admin.configure(this); status.setText("系统已确认 VPN 锁定，未配置例外"); }
+                catch(Exception e) { status.setText("设置失败 · "+e.getMessage()); }
+            });
             button("运行环境与自动启动",v->environment());
-            if(getClass()==MainActivity.class && state==null && prefs.contains("target")
-                    && Core.settings(this).getBoolean("auto",false)
-                    && Core.settings(this).getBoolean("enabled",false)) connectAndLaunch();
+            section("应用管理");
         } else {
-            label("独立运行",18,0xff152939);
-            label("首次使用先创建专用工作资料。返回个人区传送副本，再打开带公文包标记的 LP1。",15,Color.DKGRAY);
-            button("1   创建 LP1 工作资料",v -> provision());
-            action=button("2   传送到工作区",v -> transfer());
+            label("首次设置需要创建专用工作资料。完成后，通过带公文包标志的 LP1 启动应用。",14,0xffb7c8dd);
+            primary("创建工作资料",v->provision());
+            button("检查配置与故障诊断",v->diagnose());
+            section("01   选择一个应用");
         }
+        status=label("",14,0xffcce3ff);
+        status.setPadding(dp(15),dp(14),dp(15),dp(14));
+        status.setBackground(tile(0xff132038,14));
+        local=button("从文件导入 APK",v->startActivityForResult(
+            new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),1));
+        installed=button("从已安装应用复制",v->choose());
+        check=button("校验已保存的副本",v->task(()->inspect(true)));
+        if(work) {
+            installed.setVisibility(View.GONE);
+            action=button("安装到工作资料",v->confirmInstall());
+            if(getClass()==MainActivity.class && state==null && prefs.contains("target")
+                && Core.settings(this).getBoolean("auto",false) && Core.settings(this).getBoolean("enabled",false)) connectAndLaunch();
+        } else {
+            section("02   在工作区确认接收");
+            action=button("传送到工作区",v->transfer());
+        }
+        label("新导入会替换旧副本。账号和应用数据不会复制。",13,0xff9caec9);
+        label("LP1    ·    0.11",12,0xff8496af);
         task(() -> inspect(false));
     }
 
@@ -151,6 +195,12 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int request,int result,Intent data) {
         super.onActivityResult(request,result,data);
+        if(request==72) {
+            prefs.edit().putString("setup",result==RESULT_OK?"系统已受理":"取消或失败 ("+result+")").apply();
+            if(result!=RESULT_OK) diagnose();
+            else status.setText("系统已受理。请等待工作资料就绪后传送应用。");
+            return;
+        }
         if(request==8 && result==RESULT_OK && data!=null && data.getData()!=null && work) {
             Uri uri=data.getData();
             task(()->present(Core.read(getContentResolver().openInputStream(uri)),""));
@@ -271,6 +321,22 @@ public class MainActivity extends Activity {
         return new JSONObject(json);
     }
 
+    private void diagnose() {
+        DevicePolicyManager m=getSystemService(DevicePolicyManager.class);
+        String mode=DevicePolicyManager.ACTION_PROVISION_MANAGED_PROFILE;
+        boolean feature=getPackageManager().hasSystemFeature(PackageManager.FEATURE_MANAGED_USERS);
+        boolean allowed=m.isProvisioningAllowed(mode);
+        int count=getSystemService(UserManager.class).getUserProfiles().size();
+        String advice=!feature?"此系统没有声明工作资料支持。":
+            !allowed?"系统暂不允许创建，请先检查工作资料是否已存在或被暂停。不要删除企业资料。":
+            "系统允许发起设置。若向导报错，先检查是否出现带公文包的 LP1。若有，请直接打开它并检查锁定。";
+        String report="LP1 0.11 · Android "+android.os.Build.VERSION.RELEASE+" · "+android.os.Build.MODEL+
+            "\n工作资料支持  "+(feature?"是":"否")+"\n系统允许创建  "+(allowed?"是":"否")+
+            "\n可见用户资料数（含本人）  "+count+"\n上次向导  "+prefs.getString("setup","尚未启动");
+        new AlertDialog.Builder(this).setTitle("配置诊断").setMessage(report+"\n\n"+advice)
+            .setNegativeButton("关闭",null).setPositiveButton("复制诊断",(x,y)->
+            getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("LP1",report))).show();
+    }
     private void provision() {
         String mode=DevicePolicyManager.ACTION_PROVISION_MANAGED_PROFILE;
         DevicePolicyManager m=getSystemService(DevicePolicyManager.class);
@@ -282,7 +348,8 @@ public class MainActivity extends Activity {
             .setMessage("LP1 将管理新工作资料、安装你确认的应用并强制该资料离线。系统会显示公文包标记。移除工作资料会删除其中的全部数据。")
             .setNegativeButton("取消",null).setPositiveButton("进入系统设置",(a,b)->{
                 try {
-                    startActivity(new Intent(mode).putExtra(DevicePolicyManager.EXTRA_PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME,Admin.name(this)));
+                    prefs.edit().putString("setup","已发起").apply();
+                    startActivityForResult(new Intent(mode).putExtra(DevicePolicyManager.EXTRA_PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME,Admin.name(this)),72);
                 } catch(RuntimeException e) { status.setText("无法打开系统工作资料设置 · "+e.getMessage()); }
             }).show();
     }
