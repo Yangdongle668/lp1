@@ -63,6 +63,12 @@ else:
 sh('am start -W --user 0 -n '+app+'/.MainActivity')
 for attempt in range(8):
     time.sleep(2)
+    top=sh("dumpsys activity activities | grep -Ei 'topResumedActivity|mResumedActivity|ResumedActivity:' | head -6")
+    print('Active user',top)
+    if attempt>0 and ('u%d %s/.MainActivity'%(profile,app)) in top:
+        print('PASS system confirmed work user LP1 resumed after personal button tap')
+        snap('work-entry')
+        break
     sh('uiautomator dump /sdcard/w.xml')
     nodes=list(ET.fromstring(sh('cat /sdcard/w.xml')).iter('node'))
     texts=[n.get('text') for n in nodes if n.get('text')]
@@ -77,4 +83,5 @@ for attempt in range(8):
             sh('input tap %d %d'%((a+c)//2,(b+d)//2))
             break
 else:
+    print(sh("logcat -d | grep -Ei 'CrossProfile|lp1/.MainActivity|SecurityException' | tail -24"))
     raise RuntimeError('Cross-profile UI launch failed')
