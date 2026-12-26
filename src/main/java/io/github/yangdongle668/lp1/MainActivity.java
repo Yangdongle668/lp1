@@ -23,6 +23,39 @@ public class MainActivity extends Activity {
     private TextView status;
     private Button local, installed, check, action, launch;
     private boolean work;
+    private TextView net;
+    private final android.os.Handler ui=new android.os.Handler(android.os.Looper.getMainLooper());
+    private boolean autoPending;
+    private long deadline;
+    private final Runnable update=new Runnable(){
+        public void run() {
+            if(net==null || isFinishing()) return;
+            net.setText(OfflineVpn.state);
+            boolean online=OfflineVpn.ready && android.os.SystemClock.elapsedRealtime()-OfflineVpn.checked<60000;
+            net.setTextColor(online?0xff006855:0xff955400);
+            boolean enabled=Core.settings(MainActivity.this).getBoolean("enabled",false);
+            if(launch!=null) launch.setText(enabled?(autoPending?"等待测速 · 点此取消":"连接并启动"):"离线启动");
+            if(autoPending) {
+                if(!enabled || android.os.SystemClock.elapsedRealtime()>deadline) {
+                    autoPending=false;
+                    status.setText("没有通过节点验证，已取消自动启动");
+                } else if(online && hasWindowFocus()) {
+                    autoPending=false;
+                    launchTarget();
+                }
+            }
+            ui.postDelayed(this,900);
+        }
+    };
+    @Override protected void onResume() {
+        super.onResume();
+        ui.removeCallbacks(update);
+        if(net!=null) ui.post(update);
+    }
+    @Override protected void onPause() {
+        ui.removeCallbacks(update);
+        super.onPause();
+    }
     private File root;
     private SharedPreferences prefs;
     private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
@@ -61,25 +94,37 @@ public class MainActivity extends Activity {
         setContentView(page);
         label("LP1   /   01", 16, 0xff00796b);
         label("单应用空间", 30, 0xff152939);
-        label(work?"工作区 · 离线运行 0.2":"个人区 · 准备安装包 0.2", 15, Color.DKGRAY);
+        label(work?"工作区 · Mihomo Global":"个人区 · LP1 0.9", 15, Color.DKGRAY);
         status = label("", 17, 0xff134b51);
         status.setPadding(dp(16),dp(20),dp(16),dp(20));
         status.setBackgroundColor(0xffe5f4f1);
         label("导入成功后会替换上一个副本。只保存安装文件，不复制账号与应用数据。", 15, Color.DKGRAY);
+        if(work) {
+            net=label(OfflineVpn.state,15,0xff006855);
+            button("节点与订阅",v->networkMenu());
+        }
         local = button("从文件导入 APK", v -> startActivityForResult(
             new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE), 1));
         installed = button("从已安装应用复制", v -> choose());
         check = button("校验已保存的副本", v -> task(() -> inspect(true)));
         if(work) {
             installed.setVisibility(View.GONE);
-            label("工作资料 · 禁止联网",18,0xff984600);
-            label("尚未接入代理。锁定适用于此工作资料中的所有普通应用。",15,Color.DKGRAY);
+
             button("检查并启用离线锁定",v -> {
                 try { Admin.configure(this); status.setText("系统已确认 VPN 锁定，未配置例外"); }
                 catch(Exception e) { status.setText("设置失败 · "+e.getMessage()); }
             });
             action=button("安装到工作资料",v -> confirmInstall());
-            launch=button("离线启动",v -> launchTarget());
+            launch=button("离线启动",v -> {
+                if(Core.settings(this).getBoolean("enabled",false)) {
+                    if(autoPending) autoPending=false;
+                    else connectAndLaunch();
+                } else launchTarget();
+            });
+            button("运行环境与自动启动",v->environment());
+            if(getClass()==MainActivity.class && state==null && prefs.contains("target")
+                    && Core.settings(this).getBoolean("auto",false)
+                    && Core.settings(this).getBoolean("enabled",false)) connectAndLaunch();
         } else {
             label("独立运行",18,0xff152939);
             label("首次使用先创建专用工作资料。返回个人区传送副本，再打开带公文包标记的 LP1。",15,Color.DKGRAY);
@@ -106,6 +151,10 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int request,int result,Intent data) {
         super.onActivityResult(request,result,data);
+        if(request==8 && result==RESULT_OK && data!=null && data.getData()!=null && work) {
+            Uri uri=data.getData();
+            task(()->present(Core.read(getContentResolver().openInputStream(uri)),""));
+        }
         if(request==1 && result==RESULT_OK && data!=null && data.getData()!=null) {
             Uri u = data.getData();
             if ("content".equals(u.getScheme())) task(() -> save(Collections.singletonList(u),null));
@@ -327,5 +376,115 @@ public class MainActivity extends Activity {
             if(intent==null) throw new IOException("工作资料内找不到可启动的 "+pkg);
             startActivity(intent);
         } catch(Exception e) { status.setText(e.getMessage()); }
+    }
+
+    private void connectAndLaunch() {
+        if(!Admin.locked(this)) {status.setText("请先启用系统锁定");return;}
+        autoPending=true;
+        deadline=android.os.SystemClock.elapsedRealtime()+30000;
+        if(!OfflineVpn.ready) reload(true);
+    }
+    private void reload(boolean on) {
+        if(!Admin.locked(this)) {status.setText("工作资料未锁定");autoPending=false;return;}
+        OfflineVpn.ready=false;
+        if(!on) autoPending=false;
+        Core.settings(this).edit().putBoolean("enabled",on).apply();
+        try {
+            startForegroundService(new Intent(this,OfflineVpn.class).setAction(OfflineVpn.RELOAD));
+        } catch(RuntimeException e) {
+            status.setText("服务启动失败，请检查工作区 VPN 设置");
+        }
+    }
+    private void networkMenu() {
+        autoPending=false;
+        String[] options={"选择已保存节点","导入 Clash 配置文件","输入 HTTPS 订阅","粘贴节点或 YAML",
+            "更新当前订阅","重新连接","断开并保持离线","删除节点和订阅"};
+        new AlertDialog.Builder(this).setTitle("Global · 只使用选中节点").setItems(options,(x,i)->{
+            switch(i) {
+            case 0: task(()->{
+                JSONObject data=Core.load(this);
+                if(!data.has("nodes")) throw new IOException("请先导入订阅");
+                runOnUiThread(()->pick(data));
+                return "选择一个节点";
+            });break;
+            case 1: startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),8);break;
+            case 2: case 3: entry(i==2);break;
+            case 4: task(()->{
+                String url=Core.load(this).optString("url");
+                if(url.isEmpty()) throw new IOException("当前没有 HTTPS 订阅");
+                return present(Core.fetch(url),url);
+            });break;
+            case 5: reload(true);break;
+            case 6: reload(false);break;
+            case 7:
+                new AlertDialog.Builder(this).setMessage("删除本工作区保存的节点和订阅地址？")
+                    .setPositiveButton("删除",(a,b)->{
+                        Core.settings(this).edit().clear().apply();
+                        reload(false);
+                    }).setNegativeButton("取消",null).show();
+            }
+        }).setNegativeButton("返回",null).show();
+    }
+    private void entry(boolean url) {
+        EditText editor=new EditText(this);
+        editor.setHint(url?"https://…":"proxies: …");
+        editor.setMaxLines(6);
+        editor.setInputType(android.text.InputType.TYPE_CLASS_TEXT |
+            android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS |
+            (url?android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD:android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE));
+        editor.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(url?"订阅地址":"粘贴节点或 YAML")
+            .setMessage(url?"LP1 将直接通过 HTTPS 下载订阅，地址仅保存在工作区。":"仅导入节点，忽略规则、策略组、监听端口及外部控制。")
+            .setView(editor).setPositiveButton("读取",(x,y)->{
+                String value=editor.getText().toString().trim();
+                task(()->present(url?Core.fetch(value):value.getBytes(java.nio.charset.StandardCharsets.UTF_8),url?value:""));
+            }).setNegativeButton("取消",null).create();
+        dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        dialog.show();
+    }
+    private String present(byte[] bytes,String url) throws Exception {
+        JSONArray nodes=Core.parse(bytes);
+        JSONObject data=new JSONObject().put("url",url).put("nodes",nodes);
+        runOnUiThread(()->pick(data));
+        return "已读取 "+nodes.length()+" 个节点，选择后生效";
+    }
+    private void pick(JSONObject data) {
+        if(isFinishing() || isDestroyed()) return;
+        JSONArray nodes=data.optJSONArray("nodes");
+        if(nodes==null || nodes.length()==0) return;
+        String[] names=new String[nodes.length()];
+        for(int i=0;i<names.length;i++) {
+            JSONObject n=nodes.optJSONObject(i);
+            names[i]=n.optString("name")+"  ·  "+n.optString("type");
+        }
+        new AlertDialog.Builder(this).setTitle("选择节点 · Global")
+            .setItems(names,(a,i)->task(()->{
+                requireLock();
+                Core.save(this,data.put("which",i));
+                runOnUiThread(()->reload(true));
+                return "已选择 "+names[i];
+            })).setNegativeButton("取消",null).show();
+    }
+    private void environment() {
+        String target=prefs.getString("target","");
+        String zone=java.util.TimeZone.getDefault().getID();
+        String west=java.time.ZonedDateTime.now(java.time.ZoneId.of("America/Los_Angeles"))
+            .format(java.time.format.DateTimeFormatter.ofPattern("MM-dd HH:mm z",Locale.US));
+        CheckBox auto=new CheckBox(this);
+        auto.setText("打开工作区 LP1 时，节点验证通过后自动启动");
+        auto.setChecked(Core.settings(this).getBoolean("auto",false));
+        auto.setOnCheckedChangeListener((b,v)->Core.settings(this).edit().putBoolean("auto",v).apply());
+        new AlertDialog.Builder(this).setTitle("运行环境").setView(auto)
+            .setMessage("设备  "+android.os.Build.MANUFACTURER+" "+android.os.Build.MODEL+
+                "\n系统  Android "+android.os.Build.VERSION.RELEASE+"\n系统时区  "+zone+
+                "\n美西时间（参考）  "+west+"\n工作区语言  "+Locale.getDefault().toLanguageTag()+
+                "\n定位  使用系统权限，未模拟\n目标  "+target+
+                "\nVPN 锁定  "+(Admin.locked(this)?"已确认":"未确认")+
+                "\n系统设置只对支持应用语言的目标提供语言选项。")
+            .setPositiveButton("完成",null).setNeutralButton("应用语言",(x,y)->{
+                try {startActivity(new Intent("android.settings.APP_LOCALE_SETTINGS",Uri.parse("package:"+target)));}
+                catch(Exception e){status.setText("系统或目标应用未提供语言设置");}
+            }).show();
     }
 }

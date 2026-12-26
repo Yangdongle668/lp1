@@ -9,7 +9,7 @@ tools="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
 test -d "$tools"
 for abi in x86_64 arm64-v8a; do
     if [[ $abi = x86_64 ]]; then export GOARCH=amd64; triple=x86_64; else export GOARCH=arm64; triple=aarch64; fi
-    export CC="$tools/${triple}31-clang"
+    export CC="$tools/${triple}-linux-android31-clang"
     dst="../src/main/jniLibs/$abi"
     mkdir -p "$dst"
     go build -mod=mod -trimpath -tags with_gvisor -buildmode=c-shared -ldflags="-s -w -buildid=" -o "$dst/liblp1.so" .
