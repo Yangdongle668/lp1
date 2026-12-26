@@ -10,6 +10,7 @@ public final class InstallResult extends BroadcastReceiver {
         int status=i.getIntExtra(PackageInstaller.EXTRA_STATUS,PackageInstaller.STATUS_FAILURE);
         String pkg=i.getStringExtra(PackageInstaller.EXTRA_PACKAGE_NAME);
         SharedPreferences p=c.getSharedPreferences("archive",Context.MODE_PRIVATE);
+        if(status!=PackageInstaller.STATUS_PENDING_USER_ACTION) Admin.closeInstallWindow(c);
         String msg;
         if(status==PackageInstaller.STATUS_SUCCESS && pkg!=null && pkg.equals(i.getStringExtra("expected"))) {
             msg="工作资料已安装 "+pkg+"，请返回 LP1 离线启动";

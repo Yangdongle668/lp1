@@ -25,11 +25,17 @@ public final class Admin extends DeviceAdminReceiver {
         } catch(RuntimeException e) { return false; }
     }
 
+    // Only our own managed profile. Never change global or parent restrictions.
+    static void closeInstallWindow(Context c) {
+        if(work(c)) c.getSystemService(DevicePolicyManager.class)
+            .addUserRestriction(name(c),UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES);
+    }
     static void configure(Context c) throws Exception {
         if(!work(c)) throw new SecurityException("仅限 LP1 工作资料");
         DevicePolicyManager m=c.getSystemService(DevicePolicyManager.class);
         ComponentName owner=name(c);
         m.setProfileEnabled(owner);
+        closeInstallWindow(c);
         m.setAlwaysOnVpnPackage(owner,c.getPackageName(),true,Collections.emptySet());
         if(!locked(c)) throw new SecurityException("工作资料未确认网络锁定");
         c.getPackageManager().setComponentEnabledSetting(new ComponentName(c,ReceiveActivity.class),

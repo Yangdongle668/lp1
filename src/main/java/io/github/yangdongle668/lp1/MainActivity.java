@@ -275,7 +275,7 @@ public class MainActivity extends Activity {
             if(!old.equals(pkg) && getPackageManager().getLaunchIntentForPackage(old)!=null)
                 throw new IOException("已有目标 "+old+"，请先在工作资料中手动卸载旧目标");
             new AlertDialog.Builder(this).setTitle("确认工作区安装")
-                .setMessage(pkg+"\n版本号 "+r.getLong("version")+"\n仅安装可信应用。同包名升级可能同步更新个人区的程序版本。两边应用数据独立。")
+                .setMessage(pkg+"\n版本号 "+r.getLong("version")+"\nLP1 将在专用工作资料内临时允许申请安装外部 APK。仅为 LP1 授权，完成后恢复限制。仅安装可信应用。同包名升级可能同步更新个人区的程序版本。两边应用数据独立。")
                 .setNegativeButton("取消",null)
                 .setPositiveButton("安装",(a,b) -> task(() -> install(r))).show();
         } catch(Exception e) { status.setText(e.getMessage()); }
@@ -303,8 +303,11 @@ public class MainActivity extends Activity {
             Intent result=new Intent(this,InstallResult.class).putExtra("expected",pkg);
             PendingIntent callback=PendingIntent.getBroadcast(this,id,result,PendingIntent.FLAG_MUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
             prefs.edit().remove("result").apply();
+            getSystemService(DevicePolicyManager.class).clearUserRestriction(
+                Admin.name(this),UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES);
             session.commit(callback.getIntentSender());
         } catch(Exception e) {
+            Admin.closeInstallWindow(this);
             installer.abandonSession(id);
             throw e;
         }
