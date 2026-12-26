@@ -21,7 +21,8 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.25.x'
-          cache: false
+          cache: true
+          cache-dependency-path: engine/go.mod
       - uses: actions/cache/restore@v4
         id: native
         with:

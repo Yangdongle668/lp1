@@ -12,6 +12,6 @@ for abi in x86_64 arm64-v8a; do
     export CC="$tools/${triple}-linux-android31-clang"
     dst="../src/main/jniLibs/$abi"
     mkdir -p "$dst"
-    go build -mod=mod -trimpath -tags with_gvisor -buildmode=c-shared -ldflags="-s -w -buildid=" -o "$dst/liblp1.so" .
+    go build -mod=mod -trimpath -tags with_gvisor,cmfa -buildmode=c-shared -ldflags="-s -w -buildid=" -o "$dst/liblp1.so" .
     rm -f "$dst/liblp1.h"
 done

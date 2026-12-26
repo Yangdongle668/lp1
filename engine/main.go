@@ -68,7 +68,7 @@ func start(data []byte, fd int) string {
     cfg.General.Tun.Enable=false
     executor.ApplyConfig(cfg,true)
     l,err:=tun.New(t,tunnel.Tunnel)
-    if err!=nil {stop();return "tun"}
+    if err!=nil {stop();return "tun: "+err.Error()}
     listener=l
     active=selected
     return "ok"

@@ -143,7 +143,9 @@ try:
     sh('uiautomator dump /sdcard/tree.xml')
     editor=next(n for n in ET.fromstring(sh('cat /sdcard/tree.xml')).iter('node') if n.get('class')=='android.widget.EditText')
     a,b,c,d=map(int,re.findall(r'\d+',editor.get('bounds')))
-    sh('input','tap',(a+c)//2,(b+d)//2)
+    if editor.get('focused')!='true':
+        sh('input','tap',(a+c)//2,(b+d)//2)
+    time.sleep(1)
     sh('input text http://10.0.2.2:18082')
     sh('uiautomator dump /sdcard/tree.xml')
     print('Fixture input',[n.get('text') for n in ET.fromstring(sh('cat /sdcard/tree.xml')).iter('node') if n.get('class')=='android.widget.EditText'])

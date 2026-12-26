@@ -95,7 +95,7 @@ public final class OfflineVpn extends VpnService {
             String result=Core.invoke(2,fd,req.toString().getBytes(StandardCharsets.UTF_8));
             if(!"ok".equals(result)) {
                 release();
-                if(!"tun".equals(result) && !"internal".equals(result)) try {ParcelFileDescriptor.adoptFd(fd).close();} catch(Exception ignored) {}
+                if(!result.startsWith("tun") && !"internal".equals(result)) try {ParcelFileDescriptor.adoptFd(fd).close();} catch(Exception ignored) {}
                 publish("节点未启用 · "+result+" · 保持锁定");
                 return;
             }
