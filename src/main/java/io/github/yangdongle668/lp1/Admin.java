@@ -37,7 +37,7 @@ public final class Admin extends DeviceAdminReceiver {
         IntentFilter filter=new IntentFilter(COPY);
         filter.addCategory(Intent.CATEGORY_DEFAULT);
         m.clearCrossProfileIntentFilters(owner);
-        m.addCrossProfileIntentFilter(owner,filter,DevicePolicyManager.FLAG_PARENT_CAN_ACCESS_MANAGED);
+        m.addCrossProfileIntentFilter(owner,filter,DevicePolicyManager.FLAG_MANAGED_CAN_ACCESS_PARENT);
     }
 
     @Override public void onProfileProvisioningComplete(Context c, Intent intent) {
