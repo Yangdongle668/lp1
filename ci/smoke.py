@@ -38,8 +38,17 @@ try:
     sh('wm density 340')
     print(adb('install','--user','0',glob.glob('build/outputs/apk/debug/*.apk')[0]))
     print(adb('install','--user','0',glob.glob('probe/build/outputs/apk/debug/*.apk')[0]))
-    start(0,probe,'Probe')
-    ui('LP1_TCP_CONNECTED',False)
+    time.sleep(8)
+    for attempt in range(4):
+        sh("am force-stop --user 0",probe)
+        start(0,probe,'Probe')
+        time.sleep(3)
+        sh('uiautomator dump /sdcard/tree.xml')
+        if 'LP1_TCP_CONNECTED' in sh('cat /sdcard/tree.xml'):
+            print("PASS personal TCP control")
+            break
+    else:
+        raise RuntimeError("No personal TCP control")
     result=sh('pm create-user --profileOf 0 --managed LP1')
     print(result)
     profile=int(result.split()[-1])
@@ -75,6 +84,9 @@ try:
     assert probe not in sh('pm list packages --user 0',probe)
     ui('离线启动')
     ui('LP1_TCP_BLOCKED',False)
+    print(sh('pm install-existing --user 0',probe))
+    start(0,probe,'Probe')
+    ui('LP1_TCP_CONNECTED',False)
     print('PASS work copy after uninstall and TCP isolation')
 except Exception:
     print(sh("logcat -d -t 1500 | grep -E 'lp1|AndroidRuntime|Exception|VpnManager' | tail -65"))
