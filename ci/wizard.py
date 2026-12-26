@@ -11,6 +11,8 @@ def snap(name):
     with open('screens/'+name+'.png','wb') as f:
         subprocess.run(['adb','exec-out','screencap','-p'],stdout=f,check=True)
 print(adb('install','--user','0',glob.glob('build/outputs/apk/debug/*.apk')[0]))
+sh('wm size 1080x2400')
+sh('wm density 340')
 time.sleep(7)
 print(sh('am start -W --user 0 -n '+app+'/.MainActivity'))
 time.sleep(2)
@@ -20,6 +22,9 @@ for i in range(27):
     sh('uiautomator dump /sdcard/w.xml')
     nodes=list(ET.fromstring(sh('cat /sdcard/w.xml')).iter('node'))
     print([x.get('text') for x in nodes if x.get('text')][:10])
+    if any("Can't set up" in n.get('text','') for n in nodes):
+        print(sh("logcat -d | grep -Ei 'provision|devicepolicy|SetupActivity' | grep -Ev 'WindowManager|AconfigPackage|InsetsController|BackInvoked|graphics|SurfaceFlinger|ViewRootImpl' | tail -100"))
+        raise RuntimeError("system provisioning refused")
     owners=sh('dpm list-owners')
     if app in owners and any(n.get('text') in ('传送到工作区','节点与订阅') for n in nodes):
         print(owners)

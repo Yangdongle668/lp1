@@ -63,6 +63,9 @@ jobs:
           - api: 36
             image: google_apis
             suite: wizard
+          - api: 35
+            image: default
+            suite: wizard
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
