@@ -1,6 +1,9 @@
 package io.github.yangdongle668.lp1;
 
 import android.app.*;
+import android.app.admin.DevicePolicyManager;
+import android.os.UserManager;
+import androidx.core.content.FileProvider;
 import android.content.*;
 import android.content.pm.*;
 import android.graphics.Color;
@@ -18,7 +21,8 @@ public class MainActivity extends Activity {
     private static final ExecutorService worker = Executors.newSingleThreadExecutor();
     private LinearLayout layout;
     private TextView status;
-    private Button local, installed, check;
+    private Button local, installed, check, action, launch;
+    private boolean work;
     private File root;
     private SharedPreferences prefs;
     private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
@@ -44,7 +48,10 @@ public class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        root = new File(getNoBackupFilesDir(), "archives");
+        root = new File(getFilesDir(), "archives");
+        File legacy = new File(getNoBackupFilesDir(), "archives");
+        if(legacy.exists() && !root.exists()) legacy.renameTo(root);
+        work = Admin.work(this);
         prefs = getSharedPreferences("archive", MODE_PRIVATE);
         ScrollView page = new ScrollView(this);
         layout = new LinearLayout(this);
@@ -54,7 +61,7 @@ public class MainActivity extends Activity {
         setContentView(page);
         label("LP1   /   01", 16, 0xff00796b);
         label("单应用空间", 30, 0xff152939);
-        label("离线导入测试版 · 0.1", 15, Color.DKGRAY);
+        label(work?"工作区 · 离线运行 0.2":"个人区 · 准备安装包 0.2", 15, Color.DKGRAY);
         status = label("", 17, 0xff134b51);
         status.setPadding(dp(16),dp(20),dp(16),dp(20));
         status.setBackgroundColor(0xffe5f4f1);
@@ -63,8 +70,22 @@ public class MainActivity extends Activity {
             new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE), 1));
         installed = button("从已安装应用复制", v -> choose());
         check = button("校验已保存的副本", v -> task(() -> inspect(true)));
-        label("运行功能未开放", 18, 0xff984600);
-        label("代理和断网保护尚未接入。本版本不会安装或运行导入的 APK。请保留原应用。", 15, Color.DKGRAY);
+        if(work) {
+            installed.setVisibility(View.GONE);
+            label("工作资料 · 禁止联网",18,0xff984600);
+            label("尚未接入代理。锁定适用于此工作资料中的所有普通应用。",15,Color.DKGRAY);
+            button("检查并启用离线锁定",v -> {
+                try { Admin.configure(this); status.setText("系统已确认 VPN 锁定，未配置例外"); }
+                catch(Exception e) { status.setText("设置失败 · "+e.getMessage()); }
+            });
+            action=button("安装到工作资料",v -> confirmInstall());
+            launch=button("离线启动",v -> launchTarget());
+        } else {
+            label("独立运行",18,0xff152939);
+            label("首次使用先创建专用工作资料。返回个人区传送副本，再打开带公文包标记的 LP1。",15,Color.DKGRAY);
+            button("1   创建 LP1 工作资料",v -> provision());
+            action=button("2   传送到工作区",v -> transfer());
+        }
         task(() -> inspect(false));
     }
 
@@ -87,7 +108,7 @@ public class MainActivity extends Activity {
         super.onActivityResult(request,result,data);
         if(request==1 && result==RESULT_OK && data!=null && data.getData()!=null) {
             Uri u = data.getData();
-            if ("content".equals(u.getScheme())) task(() -> save(u,null));
+            if ("content".equals(u.getScheme())) task(() -> save(Collections.singletonList(u),null));
         }
     }
 
@@ -95,6 +116,8 @@ public class MainActivity extends Activity {
         local.setEnabled(!value);
         installed.setEnabled(!value);
         check.setEnabled(!value);
+        action.setEnabled(!value);
+        if(launch!=null) launch.setEnabled(!value);
     }
 
     private void task(Callable<String> job) {
@@ -134,7 +157,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    private String save(Uri uri,String pkg) throws Exception {
+    private String save(List<Uri> uris,String pkg) throws Exception {
         String id=UUID.randomUUID().toString();
         File dir=new File(root,id);
         if(!dir.mkdirs()) throw new IOException("无法创建存储目录");
@@ -148,9 +171,9 @@ public class MainActivity extends Activity {
             }
             JSONArray hashes=new JSONArray();
             long bytes=0;
-            for(int i=0;i<Math.max(1,paths.size());i++) {
+            for(int i=0;i<(uris==null?paths.size():uris.size());i++) {
                 File file=new File(dir,i+".apk");
-                try(InputStream in=uri==null ? new FileInputStream(paths.get(i)) : getContentResolver().openInputStream(uri);
+                try(InputStream in=uris==null ? new FileInputStream(paths.get(i)) : getContentResolver().openInputStream(uris.get(i));
                     FileOutputStream out=new FileOutputStream(file)) {
                     if(in==null) throw new IOException("请重新选择文件");
                     hashes.put(digest(in,out));
@@ -186,6 +209,116 @@ public class MainActivity extends Activity {
         }
         return record.getString("package")+"\n版本号 "+record.getLong("version")+"  ·  "+hashes.length()+" 个文件\n"
             +android.text.format.Formatter.formatFileSize(this,record.getLong("bytes"))
-            +(verify?"  ·  SHA-256 校验通过":"  ·  已保存");
+            +(verify?"  ·  SHA-256 校验通过":"  ·  已保存")+(work?"\n"+prefs.getString("result",""):"");
+    }
+
+    void receive(List<Uri> parts) {
+        task(() -> save(parts,null));
+    }
+
+    private JSONObject current() throws Exception {
+        String json=prefs.getString("current",null);
+        if(json==null) throw new IOException("请先导入应用");
+        return new JSONObject(json);
+    }
+
+    private void provision() {
+        String mode=DevicePolicyManager.ACTION_PROVISION_MANAGED_PROFILE;
+        DevicePolicyManager m=getSystemService(DevicePolicyManager.class);
+        if(!m.isProvisioningAllowed(mode)) {
+            status.setText("系统不允许创建工作资料。若已有 LP1 工作资料，请直接传送。请勿删除已有企业资料。");
+            return;
+        }
+        new AlertDialog.Builder(this).setTitle("创建专用工作资料？")
+            .setMessage("LP1 将管理新工作资料、安装你确认的应用并强制该资料离线。系统会显示公文包标记。移除工作资料会删除其中的全部数据。")
+            .setNegativeButton("取消",null).setPositiveButton("进入系统设置",(a,b)->{
+                try {
+                    startActivity(new Intent(mode).putExtra(DevicePolicyManager.EXTRA_PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME,Admin.name(this)));
+                } catch(RuntimeException e) { status.setText("无法打开系统工作资料设置 · "+e.getMessage()); }
+            }).show();
+    }
+
+    private File part(JSONObject r,int i) throws Exception {
+        return new File(new File(root,r.getString("id")),i+".apk");
+    }
+
+    private void transfer() {
+        try {
+            JSONObject r=current();
+            Intent send=new Intent(Admin.COPY).addCategory(Intent.CATEGORY_DEFAULT)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            ClipData data=null;
+            for(int i=0;i<r.getJSONArray("hashes").length();i++) {
+                Uri u=FileProvider.getUriForFile(this,getPackageName()+".transfer",part(r,i));
+                if(data==null) data=ClipData.newRawUri("LP1",u);
+                else data.addItem(new ClipData.Item(u));
+            }
+            send.setClipData(data);
+            ResolveInfo handler=getPackageManager().resolveActivity(send,PackageManager.MATCH_DEFAULT_ONLY);
+            if(handler==null || !"android".equals(handler.activityInfo.packageName)
+                || !handler.activityInfo.name.contains("ForwardIntentToManagedProfile"))
+                throw new IOException("未找到系统工作区转发器。请打开工作区 LP1 启用离线锁定，或在工作区直接选择 APK。");
+            startActivity(send);
+        } catch(Exception e) { status.setText("传送失败 · "+e.getMessage()); }
+    }
+
+    private void requireLock() {
+        if(!Admin.locked(this)) throw new SecurityException("未确认离线锁定，请先检查工作资料策略");
+    }
+
+    private void confirmInstall() {
+        try {
+            requireLock();
+            JSONObject r=current();
+            String pkg=r.getString("package");
+            String old=prefs.getString("target",pkg);
+            if(!old.equals(pkg) && getPackageManager().getLaunchIntentForPackage(old)!=null)
+                throw new IOException("已有目标 "+old+"，请先在工作资料中手动卸载旧目标");
+            new AlertDialog.Builder(this).setTitle("确认工作区安装")
+                .setMessage(pkg+"\n版本号 "+r.getLong("version")+"\n仅安装可信应用。同包名升级可能同步更新个人区的程序版本。两边应用数据独立。")
+                .setNegativeButton("取消",null)
+                .setPositiveButton("安装",(a,b) -> task(() -> install(r))).show();
+        } catch(Exception e) { status.setText(e.getMessage()); }
+    }
+
+    private String install(JSONObject r) throws Exception {
+        requireLock();
+        PackageInstaller installer=getPackageManager().getPackageInstaller();
+        PackageInstaller.SessionParams params=new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+        String pkg=r.getString("package");
+        params.setAppPackageName(pkg);
+        params.setSize(r.getLong("bytes"));
+        int id=installer.createSession(params);
+        try(PackageInstaller.Session session=installer.openSession(id)) {
+            JSONArray hashes=r.getJSONArray("hashes");
+            for(int i=0;i<hashes.length();i++) {
+                File file=part(r,i);
+                try(InputStream in=new FileInputStream(file);
+                    OutputStream out=session.openWrite(i==0?"base.apk":"split"+i+".apk",0,file.length())) {
+                    if(!hashes.getString(i).equals(digest(in,out))) throw new IOException("安装文件完整性校验失败");
+                    session.fsync(out);
+                }
+            }
+            requireLock();
+            Intent result=new Intent(this,InstallResult.class).putExtra("expected",pkg);
+            PendingIntent callback=PendingIntent.getBroadcast(this,id,result,PendingIntent.FLAG_MUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+            prefs.edit().remove("result").apply();
+            session.commit(callback.getIntentSender());
+        } catch(Exception e) {
+            installer.abandonSession(id);
+            throw e;
+        }
+        return "已提交安装 · "+pkg+"\n"+prefs.getString("result","请等待系统安装结果，再离线启动");
+    }
+
+    private void launchTarget() {
+        try {
+            requireLock();
+            String pkg=prefs.getString("target",null);
+            if(pkg==null) throw new IOException(prefs.getString("result","尚未完成安装"));
+            Intent intent=getPackageManager().getLaunchIntentForPackage(pkg);
+            if(intent==null) throw new IOException("工作资料内找不到可启动的 "+pkg);
+            startActivity(intent);
+        } catch(Exception e) { status.setText(e.getMessage()); }
     }
 }
