@@ -58,3 +58,23 @@ else:
     assert app in sh('settings --user %d get secure always_on_vpn_app'%profile)
     assert '1'==sh('settings --user %d get secure always_on_vpn_lockdown'%profile)
     print('PASS wizard created work profile and enabled VPN lockdown')
+
+# Launch from the personal app exactly as a user without a work launcher would.
+sh('am start -W --user 0 -n '+app+'/.MainActivity')
+for attempt in range(8):
+    time.sleep(2)
+    sh('uiautomator dump /sdcard/w.xml')
+    nodes=list(ET.fromstring(sh('cat /sdcard/w.xml')).iter('node'))
+    texts=[n.get('text') for n in nodes if n.get('text')]
+    print('Profile navigation',texts[:6])
+    if '我的工作空间' in texts and '节点与订阅' in texts:
+        print('PASS personal LP1 opened work LP1 without launcher icon')
+        snap('work-entry')
+        break
+    for node in nodes:
+        if node.get('text')=='打开工作区 LP1' and node.get('package')==app:
+            a,b,c,d=map(int,re.findall(r'\d+',node.get('bounds')))
+            sh('input tap %d %d'%((a+c)//2,(b+d)//2))
+            break
+else:
+    raise RuntimeError('Cross-profile UI launch failed')

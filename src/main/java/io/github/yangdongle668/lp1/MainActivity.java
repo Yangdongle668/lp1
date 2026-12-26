@@ -47,8 +47,38 @@ public class MainActivity extends Activity {
             ui.postDelayed(this,900);
         }
     };
+    private Button profileButton;
+    private List<android.os.UserHandle> copies() {
+        try {
+            return getSystemService(CrossProfileApps.class).getTargetUserProfiles();
+        } catch(RuntimeException e) { return Collections.emptyList(); }
+    }
+    private boolean canCreate() {
+        try { return getSystemService(DevicePolicyManager.class).isProvisioningAllowed(DevicePolicyManager.ACTION_PROVISION_MANAGED_PROFILE); }
+        catch(RuntimeException e) {return false;}
+    }
+    private void refreshProfile() {
+        if(profileButton==null) return;
+        profileButton.setText(!copies().isEmpty()?"打开工作区 LP1":canCreate()?"创建工作资料":"查找工作区 LP1");
+    }
+    private void openProfile() {
+        List<android.os.UserHandle> targets=copies();
+        if(targets.isEmpty()) {
+            if(canCreate()) provision(); else diagnose();
+            return;
+        }
+        if(targets.size()!=1) {diagnose();return;}
+        try {
+            getSystemService(CrossProfileApps.class).startMainActivity(
+                new ComponentName(this,MainActivity.class),targets.get(0));
+        } catch(RuntimeException e) {
+            prefs.edit().putString("openError",e.getClass().getSimpleName()).apply();
+            diagnose();
+        }
+    }
     @Override protected void onResume() {
         super.onResume();
+        refreshProfile();
         ui.removeCallbacks(update);
         if(net!=null) ui.post(update);
     }
@@ -152,8 +182,8 @@ public class MainActivity extends Activity {
             button("运行环境与自动启动",v->environment());
             section("应用管理");
         } else {
-            label("首次设置需要创建专用工作资料。完成后，通过带公文包标志的 LP1 启动应用。",14,0xffb7c8dd);
-            primary("创建工作资料",v->provision());
+            label("首次使用请创建专用工作资料。设置完成后，可以直接从这里进入工作区。",14,0xffb7c8dd);
+            profileButton=primary("创建工作资料",v->openProfile());
             button("检查配置与故障诊断",v->diagnose());
             section("01   选择一个应用");
         }
@@ -174,7 +204,7 @@ public class MainActivity extends Activity {
             action=button("传送到工作区",v->transfer());
         }
         label("新导入会替换旧副本。账号和应用数据不会复制。",13,0xff9caec9);
-        label("LP1    ·    0.11",12,0xff8496af);
+        label("LP1    ·    0.12",12,0xff8496af);
         task(() -> inspect(false));
     }
 
@@ -327,12 +357,14 @@ public class MainActivity extends Activity {
         boolean feature=getPackageManager().hasSystemFeature(PackageManager.FEATURE_MANAGED_USERS);
         boolean allowed=m.isProvisioningAllowed(mode);
         int count=getSystemService(UserManager.class).getUserProfiles().size();
-        String advice=!feature?"此系统没有声明工作资料支持。":
-            !allowed?"系统暂不允许创建，请先检查工作资料是否已存在或被暂停。不要删除企业资料。":
+        int peers=copies().size();
+        String advice=peers==1?"系统发现另一份 LP1。点击首页「打开工作区 LP1」，进入后确认页首标有「工作区」。":
+            peers>1?"发现多份 LP1，未自动选择。请从系统工作资料中打开。":!feature?"此系统没有声明工作资料支持。":
+            !allowed?"系统不允许创建，也未发现可打开的 LP1。请在系统设置搜索「工作资料」，确认已开启。资料数量不能确认管理员归属，请勿删除现有资料。":
             "系统允许发起设置。若向导报错，先检查是否出现带公文包的 LP1。若有，请直接打开它并检查锁定。";
-        String report="LP1 0.11 · Android "+android.os.Build.VERSION.RELEASE+" · "+android.os.Build.MODEL+
+        String report="LP1 0.12 · Android "+android.os.Build.VERSION.RELEASE+" · "+android.os.Build.MODEL+
             "\n工作资料支持  "+(feature?"是":"否")+"\n系统允许创建  "+(allowed?"是":"否")+
-            "\n可见用户资料数（含本人）  "+count+"\n上次向导  "+prefs.getString("setup","尚未启动");
+            "\n可见用户资料数（含本人）  "+count+"\n可跨资料打开的 LP1  "+peers+"\n最近启动异常  "+prefs.getString("openError","无")+"\n上次向导  "+prefs.getString("setup","尚未启动");
         new AlertDialog.Builder(this).setTitle("配置诊断").setMessage(report+"\n\n"+advice)
             .setNegativeButton("关闭",null).setPositiveButton("复制诊断",(x,y)->
             getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("LP1",report))).show();
