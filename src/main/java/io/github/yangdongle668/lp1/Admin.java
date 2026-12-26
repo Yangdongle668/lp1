@@ -29,6 +29,7 @@ public final class Admin extends DeviceAdminReceiver {
         if(!work(c)) throw new SecurityException("仅限 LP1 工作资料");
         DevicePolicyManager m=c.getSystemService(DevicePolicyManager.class);
         ComponentName owner=name(c);
+        m.setProfileEnabled(owner);
         m.setAlwaysOnVpnPackage(owner,c.getPackageName(),true,Collections.emptySet());
         if(!locked(c)) throw new SecurityException("工作资料未确认网络锁定");
         c.getPackageManager().setComponentEnabledSetting(new ComponentName(c,ReceiveActivity.class),

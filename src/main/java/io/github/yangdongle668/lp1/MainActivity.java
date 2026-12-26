@@ -256,8 +256,8 @@ public class MainActivity extends Activity {
             send.setClipData(data);
             ResolveInfo handler=getPackageManager().resolveActivity(send,PackageManager.MATCH_DEFAULT_ONLY);
             if(handler==null || !"android".equals(handler.activityInfo.packageName)
-                || !handler.activityInfo.name.contains("ForwardIntentToManagedProfile"))
-                throw new IOException("未找到系统工作区转发器。请打开工作区 LP1 启用离线锁定，或在工作区直接选择 APK。");
+                || !(handler.activityInfo.name.contains("ForwardIntent") || handler.activityInfo.name.endsWith("IntentForwarderActivity")))
+                throw new IOException("未找到系统工作区转发器 ("+(handler==null?"none":handler.activityInfo.name)+")。请打开工作区 LP1 启用离线锁定，或在工作区直接选择 APK。");
             startActivity(send);
         } catch(Exception e) { status.setText("传送失败 · "+e.getMessage()); }
     }

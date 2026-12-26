@@ -55,7 +55,16 @@ try:
     ui('从已安装应用复制')
     ui(probe)
     ui('SHA-256',False)
+    for user in (0,profile):
+        print(sh('cmd package query-activities --user',user,'--brief -a',app+'.COPY -c android.intent.category.DEFAULT'))
     ui('2   传送到工作区')
+    time.sleep(2)
+    sh('uiautomator dump /sdcard/tree.xml')
+    for n in ET.fromstring(sh('cat /sdcard/tree.xml')).iter('node'):
+        if n.get('text','').lower() in ('open','continue','打开','继续') and n.get('package')=='android':
+            a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds')))
+            sh('input','tap',(a+c)//2,(b+d)//2)
+            break
     ui('接收')
     ui('SHA-256',False)
     ui('安装到工作资料')
