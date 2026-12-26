@@ -1,0 +1,72 @@
+"""Disposable Android emulator only. No personal devices."""
+import glob, http.server, re, subprocess, threading, time, xml.etree.ElementTree as ET
+
+def adb(*args):
+    return subprocess.check_output(['adb', *map(str,args)], text=True).strip()
+
+def sh(*args):
+    return adb('shell',*args)
+
+assert sh('getprop','ro.kernel.qemu')=='1'
+app='io.github.yangdongle668.lp1'
+probe='test.lp1.probe'
+server=http.server.HTTPServer(('127.0.0.1',18081),http.server.SimpleHTTPRequestHandler)
+threading.Thread(target=server.serve_forever,daemon=True).start()
+
+def ui(label, click=True):
+    print('UI',label,flush=True)
+    for _ in range(6):
+        time.sleep(1)
+        sh('uiautomator dump /sdcard/tree.xml')
+        raw=sh('cat /sdcard/tree.xml')
+        nodes=list(ET.fromstring(raw).iter('node'))
+        for n in nodes:
+            t=n.get('text','')
+            if t==label or (label in t and (not click or label==probe)):
+                if click:
+                    a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds')))
+                    sh('input','tap',(a+c)//2,(b+d)//2)
+                return
+    print([x.get('text') for x in nodes if x.get('text')])
+    raise RuntimeError(label)
+
+def start(user,pkg,activity):
+    print(sh('am start -W --user',user,'-n',pkg+'/.'+activity))
+
+try:
+    sh('wm size 1080x2400')
+    sh('wm density 340')
+    print(adb('install','--user','0',glob.glob('build/outputs/apk/debug/*.apk')[0]))
+    print(adb('install','--user','0',glob.glob('probe/build/outputs/apk/debug/*.apk')[0]))
+    start(0,probe,'Probe')
+    ui('LP1_TCP_CONNECTED',False)
+    result=sh('pm create-user --profileOf 0 --managed LP1')
+    print(result)
+    profile=int(result.split()[-1])
+    assert profile>0
+    print(sh('pm install-existing --user',profile,app))
+    print(sh('dpm set-profile-owner --user',profile,app+'/.Admin'))
+    print(sh('am start-user -w',profile))
+    time.sleep(3)
+    start(profile,app,'MainActivity')
+    ui('检查并启用离线锁定')
+    ui('系统已确认',False)
+    start(0,app,'MainActivity')
+    ui('从已安装应用复制')
+    ui(probe)
+    ui('SHA-256',False)
+    ui('2   传送到工作区')
+    ui('接收')
+    ui('SHA-256',False)
+    ui('安装到工作资料')
+    ui('安装')
+    time.sleep(5)
+    assert probe in sh('pm list packages --user',profile,probe)
+    assert 'Success' in sh('pm uninstall --user 0',probe)
+    assert probe not in sh('pm list packages --user 0',probe)
+    ui('离线启动')
+    ui('LP1_TCP_BLOCKED',False)
+    print('PASS work copy after uninstall and TCP isolation')
+except Exception:
+    print(sh("logcat -d -t 1500 | grep -E 'lp1|AndroidRuntime|Exception|VpnManager' | tail -65"))
+    raise
