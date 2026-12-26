@@ -13,6 +13,22 @@ probe='test.lp1.probe'
 server=http.server.HTTPServer(('127.0.0.1',18081),http.server.SimpleHTTPRequestHandler)
 threading.Thread(target=server.serve_forever,daemon=True).start()
 
+# A local HTTP CONNECT fixture that never relays to the Internet.
+class Fixture(http.server.BaseHTTPRequestHandler):
+    hits=0
+    def do_CONNECT(self):
+        if self.path!='10.0.2.2:18081':
+            self.send_error(403)
+            return
+        Fixture.hits+=1
+        self.send_response_only(200,'Connection Established')
+        self.end_headers()
+        self.connection.settimeout(5)
+        if self.rfile.readline().startswith(b'GET '):
+            self.wfile.write(b'PROXY')
+fixture=http.server.ThreadingHTTPServer(('127.0.0.1',18082),Fixture)
+threading.Thread(target=fixture.serve_forever,daemon=True).start()
+
 def ui(label, click=True):
     print('UI',label,flush=True)
     for _ in range(6):
@@ -120,6 +136,32 @@ try:
     start(0,probe,'Probe')
     ui('LP1_TCP_CONNECTED',False)
     print('PASS work copy after uninstall and TCP isolation')
+    start(profile,app,'MainActivity')
+    ui('节点与订阅')
+    ui('粘贴节点或 YAML')
+    sh('input text http://10.0.2.2:18082')
+    ui('读取')
+    ui('10.0.2.2:18082  ·  http')
+    time.sleep(4)
+    sh('uiautomator dump /sdcard/tree.xml')
+    print('VPN status',[n.get('text') for n in ET.fromstring(sh('cat /sdcard/tree.xml')).iter('node') if n.get('text')])
+    def work_test(expected):
+        sh('am force-stop --user',profile,probe)
+        start(profile,probe,'Probe')
+        ui(expected,False)
+    work_test('LP1_VIA_PROXY')
+    assert Fixture.hits>0
+    print('PASS HTTP CONNECT traversed the selected node')
+    fixture.shutdown()
+    fixture.server_close()
+    work_test('LP1_TCP_BLOCKED')
+    sh('am force-stop --user 0',probe)
+    start(0,probe,'Probe')
+    ui('LP1_TCP_CONNECTED',False)
+    print('PASS unavailable node blocked only work traffic')
+    sh('am force-stop --user',profile,app)
+    work_test('LP1_TCP_BLOCKED')
+    print('PASS lockdown after VPN force-stop')
 except Exception:
-    print(sh("logcat -d -t 1500 | grep -E 'lp1|AndroidRuntime|Exception|VpnManager' | tail -65"))
+    print(sh("logcat -d -t 1500 | grep -E 'lp1|AndroidRuntime|panic|fatal|tun|VpnManager' | tail -100"))
     raise

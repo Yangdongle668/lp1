@@ -1,0 +1,9 @@
+/.gradle/
+/build/
+/probe/build/
+/src/main/jniLibs/
+/local.properties
+*.jks
+*.keystore
+*.apk
+/engine/go.sum

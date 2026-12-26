@@ -442,6 +442,7 @@ public class MainActivity extends Activity {
             }).setNegativeButton("取消",null).create();
         dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         dialog.show();
+        editor.requestFocus();
     }
     private String present(byte[] bytes,String url) throws Exception {
         JSONArray nodes=Core.parse(bytes);

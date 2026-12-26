@@ -40,12 +40,39 @@ jobs:
           name: LP1-debug
           path: build/outputs/apk/debug/*.apk
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CI-fixture
+          path: probe/build/outputs/apk/debug/*.apk
+          retention-days: 1
+  smoke:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - api: 35
+            image: default
+          - api: 36
+            image: google_apis
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: LP1-debug
+          path: build/outputs/apk/debug
+      - uses: actions/download-artifact@v4
+        with:
+          name: CI-fixture
+          path: probe/build/outputs/apk/debug
       - name: Enable emulator acceleration
         run: sudo chmod 666 /dev/kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
+          api-level: ${{ matrix.api }}
           arch: x86_64
-          target: default
+          target: ${{ matrix.image }}
           disable-animations: true
           script: python3 -u ci/smoke.py
